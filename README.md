@@ -1,6 +1,6 @@
 # Civil Services YouTube Tracker
 
-One GitHub workflow, running every ~10 minutes, does two jobs:
+One GitHub workflow, started every 10 minutes by a small Google timer, does two jobs:
 - **Telegram alerts** for new long videos and live streams from the channels in `channels.csv`. Shorts are never included.
 - **A dashboard** (`docs/index.html`, served by GitHub Pages) for comparing brands and exams.
 
@@ -10,11 +10,13 @@ Files in the repo:
 | `collector.py` | Fetches new uploads and stats, sends the alerts, saves the data |
 | `channels.csv` | The channels to track: name, channel ID, brand, exams |
 | `docs/index.html` | The dashboard page |
-| `.github/workflows/alerts.yml` | The schedule |
+| `docs/plan.csv` | Owner and monthly view target for each Drishti channel. Optional, and public like the rest of the repo |
+| `.github/workflows/alerts.yml` | The job itself, plus a backup schedule |
+| `timer/Code.gs` | The timer. Runs in Google Apps Script, not on GitHub |
 
 All saved data, including the bot's memory of which alerts it has sent, lives on a separate **`data`** branch that the workflow replaces on every run. The `main` branch only changes when you edit it.
 
-Alert types: 🎥 New video · ⏰ Live (or premiere) scheduled, with time in IST · 🔴 LIVE NOW, with viewer count · 🎬 Premiere now. Each alert ends with brand and exam hashtags, such as `#Drishti #UPPCS`, so you can tap a tag in Telegram to filter.
+Alert types: 🎥 New video · ⏰ Live (or premiere) scheduled, with time in IST · 🔴 LIVE NOW, with viewer count · 🎬 Premiere now · 🚀 Breakout · 📣 Exam update that 2 or more brands covered and Drishti has not. Each alert ends with brand and exam hashtags, such as `#Drishti #UPPCS`, so you can tap a tag in Telegram to filter.
 
 ## Setup
 
@@ -36,16 +38,29 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 Repo → **Settings → Pages**: choose Source **Deploy from a branch**, Branch **main**, Folder **/docs**, then save.
 The dashboard is at `https://<username>.github.io/<repo>/`.
 
-### 5. Start
+### 5. Timer
+GitHub often delays or skips its own schedule, so a Google Apps Script starts the job instead.
+1. On GitHub: **Settings → Developer settings → Fine-grained tokens → Generate new token**. Choose **Only select repositories** and pick this one. Under **Repository permissions** set **Actions: Read and write**. Copy the token and note its expiry date.
+2. At script.google.com, create a project and paste in `timer/Code.gs`.
+3. **Project Settings → Script properties → Add**: name `GITHUB_TOKEN`, value the token. Never put it in the code, the repo or a chat.
+4. Run `setup` once and approve the permission request. A new run should appear in the Actions tab within a minute.
+
+To stop it, run `stopTimer`. If the token expires, Google emails you that the script failed.
+
+### 6. Start
 **Actions → YouTube tracker → Run workflow.** The first run sends only "✅ Tracker is on". It also loads the last 60 days of uploads, which can take a few minutes.
 
 ## What the dashboard measures
-- **Views gained**: new views on every tracked upload during the selected IST days. This is the fairest "who did best today or yesterday" number. It starts counting from the first run.
-- **Avg @24h**: average views each upload had 24 hours after it went up, which compares uploads at the same age.
-- **Views on uploads**: current total views on uploads posted in the period. Older uploads have had longer to collect views.
-- **Subscribers**: YouTube rounds these (12.9M stays 12.9M until 13.0M), so growth for big channels moves in steps.
+- **Tracked views**: new views on long videos and lives from the last 60 days. When two readings fall either side of midnight, the views are split across the two days by usual viewing hours.
+- **All views**: every view on the channel, Shorts and older videos included, from YouTube's lifetime count.
+- **Median at 24h**: the middle upload's views 24 hours after it went up.
+- **Usual**: a channel's median at 24 hours, with videos and lives kept apart. 2× means twice a normal upload for that channel.
+- **Exam**: read from the title. If the title names none, the channel's exam is used. A title naming two exams counts half in each.
+- **Class and news stream**: a live longer than 25 minutes is a class, 25 minutes or less is a news stream.
+- **Fit**: a syllabus judgement from 0 to 10 in the `FIT` table of `collector.py`. It is not a count of past questions.
 
-Refresh timing: uploads under 3 days old and anything live or scheduled refresh on every run; uploads 3–14 days old every 6 hours; older ones once a day. Uploads are kept for 60 days. The page checks for new data every 2 minutes and redraws only when something changed.
+Default period: the last 7 full days against the 7 before. Live streams are hidden when the data is over 30 minutes old.
+All title rules sit together near the top of `collector.py` under "title rules". A change there applies to all 60 days on the next run.
 
 ## Everyday use
 - **Add or remove a channel:** edit `channels.csv`. The `brand` column groups channels together, which is how Mrunal Patel and Sudarshan Gurjar sit under Unacademy and Dr Shivin under Sarrthi. The `exams` column takes one or more exams separated by `;`.
