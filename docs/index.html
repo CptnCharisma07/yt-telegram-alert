@@ -209,6 +209,7 @@ dialog::backdrop { background: rgba(6,10,18,.62); backdrop-filter: blur(2px) }
 th.sorted.asc::after { content: " ↑" }
 th.row { text-transform: none; letter-spacing: 0; font: 500 .85rem var(--body); color: var(--fg); background: transparent; cursor: default; position: static }
 td.best { font-weight: 700; color: var(--good) }
+.wrap { display: block; white-space: normal; min-width: 170px; line-height: 1.4 }
 td .sub { font-family: var(--body); font-size: .74rem }
 .grid2.even { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 @media (max-width: 1100px) { .grid2.even { grid-template-columns: minmax(0, 1fr) } }
@@ -268,7 +269,7 @@ const IST_MS = 5.5 * 3600e3, DAY = 864e5;
 const LIVE_FRESH_MIN = 30;     // live streams are hidden when the data is older than this
 const THIN_RUNS = 12;          // a day with fewer tracker runs than this is marked as less reliable
 const SLOT_MIN = 5;            // uploads needed before a posting time counts
-const S = { tab: "today", sub: "board", range: "7d", from: null, to: null, kind: "all", brand: "", exam: "", q: "", fm: "", pickExam: "UPSC", pickChan: "", vsort: "views", more: {}, sort: {}, cmp: null };
+const S = { tab: "today", sub: "daily", day: "yesterday", by: "gained", range: "7d", from: null, to: null, kind: "all", brand: "", exam: "", q: "", fm: "", pickExam: "UPSC", pickChan: "", vsort: "views", more: {}, sort: {}, cmp: null };
 let DB = null, HIST = null, DETAILS = null, charts = [], HOOKS = [], lastUpdated = null, SEC = 0, ESTIMATED = false;
 const FM = { update: "Exam update", news: "Daily news", marathon: "Marathon", mcq: "MCQ and PYQ", explainer: "Explainer", strategy: "Strategy", class: "Class", promo: "Promo" };
 const KINDS = { all: "All", v: "Videos", c: "Classes", n: "News streams" };
@@ -282,23 +283,25 @@ function dataBase() {
 }
 const BASE = dataBase();
 async function j(name) { const r = await fetch(BASE + name + "?t=" + Date.now()); if (!r.ok) throw new Error(name + " " + r.status); return r.json(); }
-async function loadPlan() {
-  try { const r = await fetch("plan.csv?t=" + Date.now()); if (!r.ok) return {};
-    const rows = (await r.text()).replace(/^\ufeff/, "").trim().split(/\r?\n/).map(l => [...l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m => (m[1] != null ? m[1].replace(/""/g, '"') : m[2] || "").trim())), h = rows.shift() || [], at = k => h.indexOf(k);
-    return Object.fromEntries(rows.map(r => [r[at("channel_id")], { owner: r[at("owner")] || "", target: +String(r[at("monthly_view_target")] || "").replace(/[^\d.]/g, "") || null }]));
-  } catch { return {}; }
+async function loadCsv(file) {
+  try { const r = await fetch(file + "?t=" + Date.now()); if (!r.ok) return [];
+    const rows = (await r.text()).replace(/^\ufeff/, "").trim().split(/\r?\n/).map(l => [...l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m => (m[1] != null ? m[1].replace(/""/g, '"') : m[2] || "").trim())), h = rows.shift() || [];
+    return rows.map(r => Object.fromEntries(h.map((k, i) => [k, r[i] || ""])));
+  } catch { return []; }
 }
+const loadPlan = async () => Object.fromEntries((await loadCsv("plan.csv")).map(r => [r.channel_id, { owner: r.owner, target: +String(r.monthly_view_target || "").replace(/[^\d.]/g, "") || null }]));
+async function loadRivals() { const m = {}; for (const r of await loadCsv("rivals.csv")) ((m[r.our_channel_id] ||= { rival: [], leader: [] })[r.role === "leader" ? "leader" : "rival"]).push(r.rival_channel_id); return m; }
 async function load() {
   try {
     const meta = await j("meta.json");                       // tiny file: the rest is downloaded only when it changed
     if (DB && meta.updated === lastUpdated) { renderFresh(); return; }
-    const [ch, vd, daily, split, stories, plan] = await Promise.all([j("channels.json"), j("videos.json"), j("daily.json").catch(() => ({ days: {} })), j("split.json").catch(() => null), j("stories.json").catch(() => null), loadPlan()]);
+    const [ch, vd, daily, split, stories, plan, rivals] = await Promise.all([j("channels.json"), j("videos.json"), j("daily.json").catch(() => ({ days: {} })), j("split.json").catch(() => null), j("stories.json").catch(() => null), loadPlan(), loadRivals()]);
     lastUpdated = meta.updated;
     const chMap = Object.fromEntries(ch.channels.map(c => [c.id, c]));
     const vids = vd.videos.filter(v => chMap[v.c]).map(v => { const c = chMap[v.c];
       return { ...v, ch: c, brand: c.brand, exams: v.ex && v.ex.length ? v.ex : c.exams, at: new Date(v.as || v.ss || v.p), pub: new Date(v.p), t3: v.k === "video" ? "v" : v.d && v.d <= 1500 && v.ls !== "live" ? "n" : "c" }; });
     DB = { channels: ch.channels, chMap, vids, byId: new Map(vids.map(v => [v.id, v])), meta, brands: [...new Set(ch.channels.map(c => c.brand))], exams: [...new Set(ch.channels.flatMap(c => c.exams))],
-      daily: daily.days || {}, split: split || { since: null, days: {} }, stories: stories || { updates: [], news: [] }, plan, tagged: vids.some(v => v.fm) };
+      daily: daily.days || {}, split: split || { since: null, days: {} }, stories: stories || { updates: [], news: [] }, plan, rivals, tagged: vids.some(v => v.fm) };
     DB.asOf = new Date(Math.min(Date.now(), new Date(meta.updated)));
     // a channel's usual: median views at 24 hours, videos and lives apart
     const g = {}; for (const v of vids) if (v.v24 != null) (g[v.c + v.k] ||= []).push(v.v24);
@@ -336,7 +339,7 @@ const liveOk = () => ageMin() <= LIVE_FRESH_MIN;
 function ago(d) { const m = (Date.now() - d) / 6e4; if (m < 0) return "in " + until(d); if (m < 60) return Math.max(1, m | 0) + " min ago"; if (m < 1440) return (m / 60 | 0) + "h ago"; return (m / 1440 | 0) + "d ago"; }
 function until(d) { const m = (d - Date.now()) / 6e4; if (m < 60) return Math.max(1, m | 0) + " min"; if (m < 1440) return (m / 60 | 0) + "h " + (m % 60 | 0) + "m"; return (m / 1440 | 0) + "d"; }
 const isLiveNow = v => v.ls === "live", isUpcoming = v => v.ls === "upcoming";
-const short = (s, l) => s.length > l ? s.slice(0, l).trimEnd() + "…" : s;
+const short = (s, l) => { const a = [...s]; return a.length > l ? a.slice(0, l).join("").trimEnd() + "…" : s; };
 const cname = c => c.name.replace(/\s*(by|:)\s*Drishti IAS$/i, "").replace(/^Drishti IAS : /, "Drishti ");
 const uname = c => c.brand === HOME ? cname(c) : c.name;
 function groupBy(list, f) { const m = new Map(); for (const v of list) for (const k of [].concat(f(v))) { if (!m.has(k)) m.set(k, []); m.get(k).push(v); } return m; }
@@ -393,7 +396,7 @@ function gains(days, { exam = "", kind = "all", ok = null } = {}) {
 const sum = m => { let s = 0; for (const x of m.values()) s += x; return s; };
 const sumIf = (m, f) => { let s = 0; for (const [cid, x] of m) if (f(DB.chMap[cid])) s += x; return s; };
 // every view on the channel, Shorts included, from YouTube's lifetime count (one reading per day)
-function allViews(c, days) { if (!days || !days.length) return null; const h = (c.hist || []).filter(x => x[2] != null); let a = null, b = null; for (const x of h) { if (x[0] < days[0]) a = x; if (x[0] <= days[days.length - 1]) b = x; } return a && b && b !== a ? Math.max(0, b[2] - a[2]) : null; }
+function allViews(c, days) { if (!days || !days.length) return null; const h = (c.hist || []).filter(x => x[2] != null); let a = null, b = null; for (const x of h) { if (x[0] < days[0]) a = x; if (x[0] <= days[days.length - 1]) b = x; } return a && b && b !== a && b[2] >= a[2] ? b[2] - a[2] : null; }
 function subsChange(c, days) { if (!days || !days.length) return null; let a = null, b = null; for (const x of c.hist || []) { if (x[1] == null) continue; if (x[0] < days[0]) a = x; if (x[0] <= days[days.length - 1]) b = x; } return a && b && b !== a ? b[1] - a[1] : null; }
 const total = (chs, f) => { const v = chs.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
 const ratio = (a, b) => a != null && b ? a / b - 1 : null;
@@ -424,7 +427,7 @@ function table(id, cols, rows, opts = {}) {
   rows = [...rows].sort((a, b) => { const x = val(a, st.k), y = val(b, st.k); if (x == null || y == null) return (x == null) - (y == null); return (typeof x === "string" ? x.localeCompare(y) : x - y) * st.d; });
   const max = {}; cols.forEach(c => { if (c.bar) max[c.k] = Math.max(1, ...rows.map(r => r[c.k] || 0)); });
   const tot = rows.length, lim = opts.limit ?? 12, all = S.more["t:" + id] || tot <= lim + 2;
-  if (!all) rows = rows.slice(0, lim).concat(rows.slice(lim).filter(r => r._home || r._sel));
+  if (!all) rows = rows.slice(0, lim).concat(rows.slice(lim).filter(r => (r._home && !r._nopin) || r._sel));
   const bar = tot > lim + 2 ? `<div class="morebar"><span class="sub">${all ? `All ${tot} rows` : `Top ${lim} of ${tot}${rows.length > lim ? " · Drishti pinned" : ""}`}</span><button type="button" class="linkbtn" data-tmore="${id}">${all ? `Show top ${lim}` : `Show all ${tot}`}</button></div>` : "";
   return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(opts.label || "Table")}"><table data-tid="${id}"><thead><tr>${cols.map(c => `<th scope="col" class="${c.num ? "" : "l"} ${st.k === c.k ? "sorted" : ""}${st.k === c.k && st.d > 0 ? " asc" : ""}" data-k="${c.k}" title="${esc(c.tip || "Sort by this column")}" ${st.k === c.k ? `aria-sort="${st.d < 0 ? "descending" : "ascending"}"` : ""}><button type="button" class="thbtn">${c.h}</button></th>`).join("")}</tr></thead><tbody>${rows.map(r =>
     `<tr class="${r._home ? "home" : ""} ${r._sel ? "sel" : ""} ${r._click ? "click" : ""}" ${r._click ? `data-click="${esc(r._click)}"` : ""}>${cols.map((c, ci) => `<td class="${c.num ? "" : "l"}">${ci === 0 && r._click ? `<button type="button" class="rowbtn">` : ""}${c.f ? c.f(r[c.k], r) : esc(r[c.k])}${ci === 0 && r._click ? "</button>" : ""}${c.bar ? `<span class="bar" style="width:${Math.round(40 * (r[c.k] || 0) / max[c.k])}px"></span>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${bar}`;
@@ -457,18 +460,22 @@ function brandRows(p, o = {}) {
 }
 const TIP = { gained: "New views on tracked videos and lives (posted in the last 60 days) during these days", all: "Every view on the channels, Shorts and old videos included, from YouTube's lifetime count", med: "Middle upload's views 24 hours after going up", mult: "Views at 24 hours against the same channel's usual. 1× is a normal upload", seen: "Tracked views as a share of all channel views" };
 
+// The rivals each of our channels is judged against, from docs/rivals.csv. Without a list, every channel covering the exam.
+function rivalSet(c) { const r = DB.rivals[c.id], ok = l => l.filter(i => DB.chMap[i]); return r ? { rival: ok(r.rival), leader: ok(r.leader), fixed: true } : { rival: DB.channels.filter(x => x.brand !== HOME && x.exams.includes(c.exams[0])).map(x => x.id), leader: [], fixed: false }; }
+const MIN_WEEK = 3000;   // a rival needs this many views a week in both periods before its change counts
 function ownRows(p) {
   const w = p.days.length, cache = {};
   const ex = e => cache[e] ||= { now: gains(p.days, { exam: e }), prev: p.prev ? gains(p.prev, { exam: e }) : null };
   const G = gains(p.days), P = p.prev ? gains(p.prev) : null;
   return DB.channels.filter(c => c.brand === HOME).map(c => {
-    const main = c.exams[0], E = ex(main), rival = x => x.brand !== HOME, g = G.get(c.id) || 0, pg = P ? P.get(c.id) || 0 : null, change = P ? ratio(g, pg) : null, rv = P ? ratio(sumIf(E.now, rival), sumIf(E.prev, rival)) : null;
-    const mine = E.now.get(c.id) || 0, others = [...E.now].filter(([id]) => rival(DB.chMap[id])).sort((a, b) => a[1] - b[1]), up = others.find(([, x]) => x >= mine), near = up || others[others.length - 1];
+    const main = c.exams[0], E = ex(main), set = rivalSet(c), floor = MIN_WEEK * w / 7, g = G.get(c.id) || 0, pg = P ? P.get(c.id) || 0 : null, change = P ? ratio(g, pg) : null, moves = P ? set.rival.filter(i => Math.min(E.now.get(i) || 0, E.prev.get(i) || 0) >= floor).map(i => ratio(E.now.get(i), E.prev.get(i))) : [], rv = moves.length >= 2 ? median(moves) : null;
+    const mine = E.now.get(c.id) || 0, others = set.rival.map(i => [i, E.now.get(i) || 0]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]), up = others.find(([, x]) => x >= mine), near = up || others[others.length - 1];
     const l = uploads(p, { brand: HOME, exam: "", kind: "all", q: "" }).filter(v => v.c === c.id), pl = p.prev ? uploads(p, { brand: HOME, exam: "", kind: "all", q: "", prev: true }).filter(v => v.c === c.id) : [];
     const plan = DB.plan[c.id] || {}, pace = g / w * 30, av = allViews(c, p.days), pav = p.prev ? allViews(c, p.prev) : null;
     let status = "–", tone = "", why = "";
     if (plan.target) { const r = pace / plan.target; status = r >= 1 ? "On target" : r >= .85 ? "Close to target" : "Behind target"; tone = r >= 1 ? "good" : r >= .85 ? "" : "bad"; why = `On pace for ${n(pace)} a month against ${n(plan.target)}`; }
-    else if (change != null && rv != null) { const d = change - rv; if (Math.max(g, pg) / w < 1000) { status = "Too small to judge"; } else if (d > .1) { status = "Gaining on rivals"; tone = "good"; } else if (d < -.1) { status = "Losing to rivals"; tone = "bad"; } else status = "In line with rivals"; why = `${main} rivals ${rv >= 0 ? "up" : "down"} ${Math.abs(rv * 100).toFixed(0)}%`; }
+    else if (change != null && rv == null) { status = "Too few rivals to judge"; why = `${moves.length} of ${set.rival.length} rivals have enough views`; }
+    else if (change != null) { const d = change - rv; if (Math.max(g, pg) / w < 1000) { status = "Too small to judge"; } else if (d > .1) { status = "Gaining on rivals"; tone = "good"; } else if (d < -.1) { status = "Losing to rivals"; tone = "bad"; } else status = "In line with rivals"; why = `Typical rival ${rv >= 0 ? "up" : "down"} ${Math.abs(rv * 100).toFixed(0)}%`; }
     return { id: c.id, name: cname(c), exam: main, views: g, change, rv, all: av, allChange: ratio(av, pav), med: med24(l), pmed: med24(pl), n: l.length, pn: pl.length, target: plan.target, owner: plan.owner, rival: near ? DB.chMap[near[0]].name : "–", rivalV: near ? near[1] : null, ahead: !up, mine, status, tone, why, _click: "own:" + c.id, _sel: S.pickChan === c.id };
   });
 }
@@ -546,6 +553,12 @@ function formatRows(mineList, otherList) {
   return Object.keys(FM).map(k => { const a = m.get(k) || [], b = o.get(k) || []; return { k, name: FM[k], n: a.length, share: mineList.length ? a.length / mineList.length : null, mult: mm(a), med: med24(a), on: b.length, oshare: otherList.length ? b.length / otherList.length : null, omult: mm(b) }; }).filter(r => r.n || r.on);
 }
 const formatTable = (id, rows, who, others, click) => table(id, [{ k: "name", h: "Format", f: x => `<b>${esc(x)}</b>` }, { k: "n", h: `${who} uploads`, num: 1 }, { k: "share", h: "Share", num: 1, f: pct }, { k: "mult", h: `${who} vs usual`, num: 1, f: times, tip: TIP.mult }, { k: "med", h: "Median at 24h", num: 1, f: n, tip: TIP.med }, { k: "on", h: `${others} uploads`, num: 1 }, { k: "oshare", h: "Share", num: 1, f: pct }, { k: "omult", h: `${others} vs usual`, num: 1, f: times, tip: TIP.mult }], rows.map(r => click ? { ...r, _click: "fm:" + r.k } : r), { sortKey: "omult", label: "Formats", empty: "Fills in after the next tracker run." });
+function rivalTable(c, p) {
+  const set = rivalSet(c), e = c.exams[0], G = gains(p.days, { exam: e }), P = p.prev ? gains(p.prev, { exam: e }) : null, ups = groupBy(uploads(p, { brand: "", exam: e, kind: "all", q: "" }), v => v.c), floor = MIN_WEEK * p.days.length / 7;
+  const row = (i, role) => { const x = DB.chMap[i], l = ups.get(i) || [], g = G.get(i) || 0, pg = P ? P.get(i) || 0 : 0; return { name: uname(x), role, g, change: P && pg >= floor ? ratio(g, pg) : null, n: l.length, nl: l.filter(v => v.k === "live").length, med: med24(l), all: allViews(x, p.days), subs: x.subs, _home: x.brand === HOME, _click: x.brand === HOME ? "" : "chan:" + i }; };
+  return table("riv", [{ k: "name", h: "Channel", f: (x, r) => `<b>${esc(x)}</b>${r.role ? ` <span class="pill">${r.role}</span>` : ""}` }, { k: "g", h: `${e} views`, num: 1, f: n, bar: 1, tip: TIP.gained }, { k: "change", h: "Change", num: 1, f: chg }, { k: "n", h: "Uploads", num: 1 }, { k: "nl", h: "Lives", num: 1 }, { k: "med", h: "Median at 24h", num: 1, f: n, tip: TIP.med }, { k: "all", h: "All views", num: 1, f: n, tip: TIP.all }, { k: "subs", h: "Subs", num: 1, f: n }],
+    [row(c.id, ""), ...set.rival.map(i => row(i, "")), ...set.leader.map(i => row(i, "leader"))], { sortKey: "g", limit: set.fixed ? 20 : 10, label: "Rivals" });
+}
 function vOurs() {
   const p = period(), rows = ownRows(p), mine = DB.channels.filter(c => c.brand === HOME); if (!mine.some(c => c.id === S.pickChan)) S.pickChan = mine[0].id; rows.forEach(r => r._sel = r.id === S.pickChan);
   const c = DB.chMap[S.pickChan], f30 = midnight(-30), recent = DB.vids.filter(v => v.at >= f30 && !isUpcoming(v)), hasPlan = Object.values(DB.plan).some(x => x.owner || x.target);
@@ -553,22 +566,43 @@ function vOurs() {
     { k: "target", h: "Target a month", num: 1, f: x => x ? n(x) : `<span class="sub">not set</span>` }, { k: "owner", h: "Owner", f: x => x ? esc(x) : `<span class="sub">not set</span>` },
     { k: "rival", h: "Closest rival", f: (x, r) => `${esc(x)}<br><span class="sub">${r.exam} · ${n(r.rivalV)} against our ${n(r.mine)}</span>` }, { k: "status", h: "Status", f: (x, r) => `<span class="pill ${r.tone === "bad" ? "warn" : r.tone}">${esc(x)}</span>${r.why ? `<br><span class="sub">${esc(r.why)}</span>` : ""}` }];
   return `${notices(p)}
-  ${sec("Our channels", `${p.label}${p.prev ? ` against ${p.prevLabel}` : ""} · pick a row for detail`, table("own", cols, rows, { sortKey: "views", label: "Our channels" }) + `<div class="sub">Views count long videos and lives from the last 60 days. All views include Shorts and older videos. The closest rival is the next channel above ours in the same exam.${hasPlan ? "" : " Owners and targets come from docs/plan.csv."}</div>${estNote()}`)}
+  ${sec("Our channels", `${p.label}${p.prev ? ` against ${p.prevLabel}` : ""} · pick a row for detail`, table("own", cols, rows, { sortKey: "views", label: "Our channels" }) + `<div class="sub">Views count long videos and lives from the last 60 days. All views include Shorts and older videos. The closest rival is the next one above ours in that channel's rival list.${hasPlan ? "" : " Owners and targets come from docs/plan.csv."}</div>${estNote()}`)}
   <section class="sec" id="chanTop"><div class="sec-head"><h2>${esc(cname(c))}</h2><a class="sub" href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener">Open on YouTube</a></div>${chips(mine.map(x => [x.id, cname(x)]), S.pickChan, "data-own")}</section>
+  ${sec("Rivals", `${p.label} · ${esc(c.exams[0])} uploads only${p.prev ? ` · change against ${p.prevLabel}` : ""}`, rivalTable(c, p) + `<div class="sub">${rivalSet(c).fixed ? `Your own list, from docs/rivals.csv. Status compares ${esc(cname(c))} with the middle rival's change, so one giant cannot swing it. Leaders are shown but left out of that. A newly added channel needs two weeks before its change counts.` : "No list set for this channel, so every channel covering the exam is used."}</div>`)}
   <div class="grid2 even">
     ${sec("Best posting time", `This channel only · last 60 days · needs ${SLOT_MIN} uploads in a slot`, slotTable(c.id))}
-    ${sec("Formats", `Last 30 days · rivals are other brands' ${esc(c.exams[0])} uploads`, formatTable("ownfm", formatRows(recent.filter(v => v.c === c.id), recent.filter(v => v.brand !== HOME && v.exams.includes(c.exams[0]))), "Our", "Rival"))}
+    ${sec("Formats", `Last 30 days · against the rivals above`, formatTable("ownfm", formatRows(recent.filter(v => v.c === c.id), recent.filter(v => rivalSet(c).rival.includes(v.c) && v.exams.includes(c.exams[0]))), "Our", "Rival"))}
   </div>
   ${sec("Uploads", `${p.label} · best against usual first`, cards(uploads(p, { brand: HOME, exam: "", q: "" }).filter(v => v.c === c.id).sort((a, b) => (b.mult ?? -1) - (a.mult ?? -1)), 8))}`;
 }
 
 // ---------- tab: Competitors ----------
-const SUBS = [["board", "Leaderboard"], ["stories", "Stories"], ["formats", "Formats"], ["compare", "Compare"], ["channels", "Channels"], ["uploads", "Uploads"]];
+const SUBS = [["daily", "Daily top"], ["board", "Leaderboard"], ["stories", "Stories"], ["formats", "Formats"], ["compare", "Compare"], ["channels", "Channels"], ["uploads", "Uploads"]];
 const boardCols = p => [{ k: "name", h: "Brand", f: (x, r) => `<span class="rk">${r.rank}</span><b>${esc(x)}</b>` }, { k: "gained", h: "Tracked views", num: 1, f: n, bar: 1, tip: TIP.gained }, { k: "share", h: "Share", num: 1, f: pct }, { k: "dShare", h: "Change, pts", num: 1, f: pts, tip: p.prev ? "Against " + p.prevLabel : "No earlier period to compare" },
   { k: "all", h: "All views", num: 1, f: n, tip: TIP.all }, { k: "allShare", h: "Share", num: 1, f: pct }, { k: "seen", h: "Tracked part", num: 1, f: pct, tip: TIP.seen }, { k: "n", h: "Uploads", num: 1 }, { k: "med", h: "Median at 24h", num: 1, f: n, tip: TIP.med }, { k: "subsD", h: "Subs change", num: 1, f: sgn, tip: "YouTube rounds big channels, so small changes show as 0" }];
 function vCompetitors() {
-  const p = period(), body = { board: cBoard, stories: cStories, formats: cFormats, compare: cCompare, channels: cChannels, uploads: cUploads }[S.sub] || cBoard;
-  return `${chips(SUBS, S.sub, "data-sub")}${S.sub === "stories" ? notices() : notices(p)}${body(p)}`;
+  const p = period(), body = { daily: cDaily, board: cBoard, stories: cStories, formats: cFormats, compare: cCompare, channels: cChannels, uploads: cUploads }[S.sub] || cBoard;
+  return `${chips(SUBS, S.sub, "data-sub")}${S.sub === "stories" || S.sub === "daily" ? notices() : notices(p)}${body(p)}`;
+}
+// views an upload gained on one IST day; the tracker keeps this per upload for today and yesterday
+function dayGain(v, day) { const t = isoDay(DB.asOf), y = isoDay(+midnight(-1) + 1); return v.gd === t ? (day === "today" ? v.gt : v.gy) || 0 : v.gd === y && day === "yesterday" ? v.gt || 0 : 0; }
+function cDaily() {
+  const p = period(S.day), gained = S.by === "gained", inDay = v => v.at >= p.f && v.at < p.t, score = v => gained ? dayGain(v, S.day) : v.v || 0;
+  const all = DB.vids.filter(v => !isUpcoming(v) && (gained ? dayGain(v, S.day) > 0 : inDay(v))).map(v => ({ v, x: score(v) })).sort((a, b) => b.x - a.x), pass = o => (!S.brand || o.v.brand === S.brand) && (!S.exam || o.v.exams.includes(S.exam)), list = all.filter(pass);
+  const h = gained ? "Views that day" : "Views so far", cut = (o, l) => o ? `<span class="wrap" title="${esc(o.v.t)}">${esc(short(o.v.t, l))}</span><span class="sub">${n(o.x)} · ${esc(o.v.ch.name)}</span>` : "–";
+  const top = (id, l, label) => table(id, [{ k: "t", h: "Upload", f: (x, r) => `<span class="wrap"><span class="rk">${r.rank}</span><b title="${esc(x)}">${esc(short(x, 70))}</b><br><span class="sub">${esc(r.ch)} · ${r.exam}${r.tag}</span></span>` }, { k: "x", h, num: 1, f: n }, { k: "mult", h: "Vs usual", num: 1, f: times, tip: TIP.mult }],
+    l.slice(0, 50).map((o, i, L) => ({ _nopin: L.findIndex(z => z.v.brand === HOME) !== i, rank: i + 1, t: o.v.t, ch: o.v.ch.name, exam: esc(o.v.exams.join(", ")), tag: (o.v.k === "live" ? (o.v.t3 === "n" ? " · news stream" : " · class") : "") + (gained && !inDay(o.v) ? ` · posted ${fmtDay(isoDay(o.v.at))}` : ""), x: o.x, mult: o.v.mult, _home: o.v.brand === HOME, _click: "vid:" + o.v.id })), { sortKey: "x", limit: 10, label, empty: "Nothing for this day and these filters." });
+  const vids = list.filter(o => o.v.k === "video"), lives = list.filter(o => o.v.k === "live"), firstOf = (l, k, f) => l.find(o => o.v.k === k && f(o.v));
+  const G = gains(p.days, { exam: S.exam }), tg = sum(G), up = DB.vids.filter(v => inDay(v) && !isUpcoming(v) && (!S.exam || v.exams.includes(S.exam))), rowsB = DB.brands.filter(b => !S.brand || b === S.brand).map(b => { const g = sumIf(G, c => c.brand === b), u = up.filter(v => v.brand === b), f = v => v.brand === b, ex = S.exam ? all.filter(o => o.v.exams.includes(S.exam)) : all, a = firstOf(ex, "video", f), l = firstOf(ex, "live", f);
+    return { name: b, g, share: tg ? g / tg : null, nv: u.filter(v => v.k === "video").length, nl: u.filter(v => v.k === "live").length, vx: a ? a.x : null, lx: l ? l.x : null, a, l, _home: b === HOME, _click: "brand:" + b }; }).filter(r => r.g || r.nv || r.nl);
+  const rowsE = DB.exams.filter(e => !S.exam || e === S.exam).map(e => { const g = gains(p.days, { exam: e }), t = sum(g), by = [...groupBy([...g.keys()], id => DB.chMap[id].brand)].map(([b, ids]) => [b, ids.reduce((s, id) => s + g.get(id), 0)]).sort((a, b) => b[1] - a[1]), me = by.findIndex(x => x[0] === HOME), f = v => v.exams.includes(e) && (!S.brand || v.brand === S.brand), a = firstOf(all, "video", f), l = firstOf(all, "live", f);
+    return { name: e, t, lead: by[0]?.[0] || "–", ls: t && by[0] ? by[0][1] / t : null, rank: me < 0 ? null : me + 1, share: t && me >= 0 ? by[me][1] / t : null, vx: a ? a.x : null, lx: l ? l.x : null, a, l, _click: "exam:" + e }; }).filter(r => r.t);
+  const seg = (k, items) => `<div class="seg" role="group">${items.map(([v, l]) => `<button type="button" data-set="${k}:${v}" class="${S[k] === v ? "on" : ""}" aria-pressed="${S[k] === v}">${l}</button>`).join("")}</div>`;
+  return `<section class="sec" aria-label="Day and measure"><div class="picker">${seg("day", [["yesterday", `Yesterday, ${fmtDay(isoDay(+midnight(-1) + 1))}`], ["today", "Today so far"]])}${seg("by", [["gained", "Views gained that day"], ["posted", "Posted that day"]])}</div>
+    <div class="sub">${gained ? "Any video or live from the last 60 days, ranked by the views it added on that day." : "Only uploads that went up on that day, ranked by total views so far."}${S.day === "today" ? " Uploads older than 3 days are read every 6 to 24 hours, so today keeps filling in." : ""}</div></section>
+  <div class="grid2 even">${sec("Top videos", p.label, top("dv", vids, "Top videos"))}${sec("Top lives", `${p.label} · classes and news streams`, top("dl", lives, "Top lives"))}</div>
+  ${sec("Brand by brand", `${p.label}${S.exam ? " · " + esc(S.exam) : ""} · each brand's best video and best live`, table("db", [{ k: "name", h: "Brand", f: x => `<b>${esc(x)}</b>` }, { k: "g", h: "Tracked views", num: 1, f: n, bar: 1, tip: TIP.gained }, { k: "share", h: "Share", num: 1, f: pct }, { k: "nv", h: "Videos posted", num: 1 }, { k: "nl", h: "Lives posted", num: 1 }, { k: "vx", h: "Best video", f: (x, r) => cut(r.a, 60) }, { k: "lx", h: "Best live", f: (x, r) => cut(r.l, 60) }], rowsB, { sortKey: "g", limit: 10, label: "Brand comparison for the day" }))}
+  ${sec("Exam by exam", `${p.label} · who led each exam and where ${HOME} stood`, table("de", [{ k: "name", h: "Exam", f: x => `<b>${esc(x)}</b>` }, { k: "t", h: "Tracked views", num: 1, f: n }, { k: "lead", h: "Leader", f: (x, r) => `${esc(x)}<br><span class="sub">${pct(r.ls)}</span>` }, { k: "rank", h: `${HOME} rank`, num: 1, f: x => x ? "#" + x : "–" }, { k: "share", h: `${HOME} share`, num: 1, f: pct }, { k: "vx", h: "Top video", f: (x, r) => cut(r.a, 60) }, { k: "lx", h: "Top live", f: (x, r) => cut(r.l, 60) }], rowsE, { sortKey: "t", limit: 12, label: "Exam comparison for the day" }) + estNote())}`;
 }
 function cBoard(p) {
   const rows = brandRows(p, { exam: S.exam, kind: S.kind }), whole = !S.exam && S.kind === "all", cols = boardCols(p).filter(c => whole || !["all", "allShare", "seen"].includes(c.k)), top = [...rows].sort((a, b) => b.gained - a.gained).filter(r => !r._home).slice(0, 4).map(r => r.name);
@@ -660,7 +694,7 @@ async function openVideo(id) {
 
 // ---------- render and events ----------
 const TABS = { today: ["Today", vToday], ours: ["Our Channels", vOurs], competitors: ["Competitors", vCompetitors], exams: ["Exams", vExams] };
-const OLD = { overview: "today", live: "today", brands: "competitors", compare: "competitors/compare", trending: "competitors/uploads", videos: "competitors/uploads", insights: "competitors/formats", channels: "competitors/channels" };
+const OLD = { overview: "today", live: "competitors/daily", brands: "competitors/board", compare: "competitors/compare", trending: "competitors/daily", videos: "competitors/uploads", insights: "competitors/formats", channels: "competitors/channels" };
 function fillSelects() {
   document.getElementById("brandSel").innerHTML = `<option value="">All brands</option>` + [...DB.brands].sort((a, b) => (b === HOME) - (a === HOME) || a.localeCompare(b)).map(b => `<option ${b === S.brand ? "selected" : ""}>${esc(b)}</option>`).join("");
   document.getElementById("examSel").innerHTML = `<option value="">All exams</option>` + DB.exams.map(e => `<option ${e === S.exam ? "selected" : ""}>${esc(e)}</option>`).join("");
@@ -672,8 +706,8 @@ function renderFresh() {
 function render() {
   if (!DB) return; renderFresh(); SEC = 0; HOOKS = []; ESTIMATED = false; charts.forEach(c => c.destroy()); charts = [];
   const show = (id, on) => document.getElementById(id).hidden = !on, comp = S.tab === "competitors", sub = S.sub;
-  show("range", S.tab !== "today" && !(comp && ["stories", "formats"].includes(sub))); show("customBox", S.tab !== "today" && S.range === "custom" && !(comp && ["stories", "formats"].includes(sub)));
-  show("kind", (comp && sub !== "stories") || S.tab === "exams"); show("brandSel", comp && ["channels", "uploads", "formats"].includes(sub)); show("examSel", comp); show("q", comp && ["stories", "channels", "uploads"].includes(sub));
+  show("range", S.tab !== "today" && !(comp && ["daily", "stories", "formats"].includes(sub))); show("customBox", S.tab !== "today" && S.range === "custom" && !(comp && ["daily", "stories", "formats"].includes(sub)));
+  show("kind", (comp && !["daily", "stories"].includes(sub)) || S.tab === "exams"); show("brandSel", comp && ["daily", "channels", "uploads", "formats"].includes(sub)); show("examSel", comp); show("q", comp && ["stories", "channels", "uploads"].includes(sub));
   document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.t === S.tab; b.classList.toggle("on", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   document.querySelectorAll("#range button, #kind button").forEach(b => { const on = b.dataset.v === S[b.parentElement.id]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   document.getElementById("brandSel").value = S.brand; document.getElementById("examSel").value = S.exam;
@@ -686,6 +720,7 @@ function follow(x) { const [t, v] = x.split(/:(.*)/s);
   if (t === "own") { S.pickChan = v; const stay = S.tab === "ours"; go("ours", null, !stay); if (stay) document.getElementById("chanTop")?.scrollIntoView({ behavior: "smooth" }); return; }
   if (t === "chan") { S.chan = v; S.brand = ""; S.q = ""; document.getElementById("q").value = ""; return go("competitors", "uploads"); }
   if (t === "brand") { S.brand = v; S.chan = ""; return go("competitors", "channels"); }
+  if (t === "exam") { S.pickExam = v; S.range = S.day; return go("exams"); }
   if (t === "fm") { S.fm = v; S.range = "30d"; S.vsort = "mult"; S.chan = ""; return go("competitors", "uploads"); } }
 const $ = id => document.getElementById(id), hit = (e, a) => e.target.closest(`[${a}]`);
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.t); });
@@ -702,6 +737,7 @@ $("main").addEventListener("click", e => { let x;
   if ((x = hit(e, "data-tmore"))) { S.more["t:" + x.dataset.tmore] = !S.more["t:" + x.dataset.tmore]; return render(); }
   if ((x = hit(e, "data-amore"))) { S.more["a:" + x.dataset.amore] = !S.more["a:" + x.dataset.amore]; return render(); }
   if ((x = hit(e, "data-sub"))) return go("competitors", x.dataset.sub, false);
+  if ((x = hit(e, "data-set"))) { const [k, v] = x.dataset.set.split(":"); S[k] = v; return render(); }
   if ((x = hit(e, "data-own"))) { S.pickChan = x.dataset.own; return render(); }
   if ((x = hit(e, "data-exam"))) { S.pickExam = x.dataset.exam; return render(); }
   if ((x = hit(e, "data-vsort"))) { S.vsort = x.dataset.vsort; return render(); }
