@@ -1,0 +1,51 @@
+name,kind,type,address,exam
+PIB,official,rss,https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3,
+RBI,official,rss,https://www.rbi.org.in/pressreleases_rss.xml,
+UN News,official,rss,https://news.un.org/feed/subscribe/en/news/region/asia-pacific/feed/rss.xml,
+PIB India on YouTube,official,youtube,UCGn6a5SI8SNlj7WylmPD6GQ,
+Sansad TV,official,youtube,UCISgnSNwqQ2i8lhCun3KtQg,
+ISRO,official,youtube,UCw5hEVOTfz_AfzsNFWyNlNg,
+Ministry of External Affairs,official,youtube,UC-wttYGdvP8Roy8mh8VbzKw,
+RBI on YouTube,official,youtube,UCIfCOl43tunZVNYafeC4RQA,
+PRS Legislative,official,youtube,UCLz-5KdjrNZGdenYfIvt-dw,
+News On AIR,official,youtube,UCYOv0QZr2B70Rkx_ZqIA84w,
+PIB Patna,official,youtube,UCSROamjQEpgIcZlJ0HEzR0g,BPSC
+PIB in Uttar Pradesh,official,youtube,UCALT6l8deb5q1PrSnOChAuw,UPPCS
+The Hindu National,paper,rss,https://www.thehindu.com/news/national/feeder/default.rss,
+The Hindu Editorial,paper,rss,https://www.thehindu.com/opinion/editorial/feeder/default.rss,
+The Hindu Science,paper,rss,https://www.thehindu.com/sci-tech/science/feeder/default.rss,
+The Hindu Environment,paper,rss,https://www.thehindu.com/sci-tech/energy-and-environment/feeder/default.rss,
+The Hindu Economy,paper,rss,https://www.thehindu.com/business/Economy/feeder/default.rss,
+The Hindu Other States,paper,rss,https://www.thehindu.com/news/national/other-states/feeder/default.rss,
+Indian Express India,paper,rss,https://indianexpress.com/section/india/feed/,
+Indian Express Explained,paper,rss,https://indianexpress.com/section/explained/feed/,
+Indian Express UPSC,paper,rss,https://indianexpress.com/section/upsc-current-affairs/feed/,
+Business Standard Economy,paper,rss,https://www.business-standard.com/rss/economy-102.rss,
+Down To Earth,paper,rss,https://www.downtoearth.org.in/stories.rss,
+Indian Express on YouTube,paper,youtube,UCJEDFSxHHOW1PpBccdSxOTA,
+Business Standard on YouTube,paper,youtube,UCQsob4fGjHWhYHW0OLb6rew,
+ThePrint,paper,youtube,UCuyRsHZILrU7ZDIAbGASHdA,
+Mint on YouTube,paper,youtube,UCUI9vm69ZbAqRK3q3vKLWCQ,
+Down To Earth on YouTube,paper,youtube,UCIB_MLJZL0T_s5OUuqhmbVA,
+Hindustan Times Patna,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/patna-news/rssfeed.xml,BPSC
+Hindustan Times Ranchi,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/ranchi-news/rssfeed.xml,JPSC
+Hindustan Times Lucknow,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml,UPPCS
+Hindustan Times Jaipur,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/jaipur-news/rssfeed.xml,RAS
+Hindustan Times Bhopal,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/bhopal-news/rssfeed.xml,MPPSC
+Hindustan Times Gurugram,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/gurugram-news/rssfeed.xml,HCS
+Hindustan Times Mumbai,paper,rss,https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml,MPSC
+DD News,tv,youtube,UCKwucPzHZ7zCUIf7If-Wo1g,
+DD India,tv,youtube,UCGDQNvybfDDeGTf4GtigXaw,
+NDTV,tv,youtube,UCZFMm1mMw0F81Z37aaEzTUA,
+NDTV India,tv,youtube,UC9CYT9gSNLevX5ey2_6CK0Q,
+Aaj Tak,tv,youtube,UCt4t-jeY85JegMlZ-E5UWtA,
+India Today,tv,youtube,UCYPvAwZP8pZhSMW8qs7cVCw,
+CNN-News18,tv,youtube,UCef1-8eOpJgud7szVPlZQAQ,
+WION,tv,youtube,UC_gUM8rL-Lrg6O3adPW9K1g,
+News18 Bihar Jharkhand,tv,youtube,UC531MlZA5LUbeGwEN_zcppw,BPSC
+News18 UP Uttarakhand,tv,youtube,UCafYgzpyw7aIUYOLjjADu7w,UPPCS
+DD News UP,tv,youtube,UCI9q29_vZEFS-B--QscPoLw,UPPCS
+News18 Rajasthan,tv,youtube,UC7FlLbNo66YsCEAPuJITiNg,RAS
+News18 MP Chhattisgarh,tv,youtube,UCBwc2cbPpvxNCNEI2-8YrqQ,MPPSC
+ETV Bharat Haryana,tv,youtube,UCDM7_Wn-LXmHM7wi642kXbg,HCS
+ABP Majha,tv,youtube,UCH7nv1A9xIrAifZJNvt7cgA,MPSC

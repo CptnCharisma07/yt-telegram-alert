@@ -10,7 +10,10 @@ Files in the repo:
 | `collector.py` | Fetches new uploads and stats, sends the alerts, saves the data |
 | `channels.csv` | The channels to track: name, channel ID, brand, exams |
 | `docs/index.html` | The dashboard page |
+| `news.py` | Finds exam relevant news, about every 30 minutes. The rules are in `TOPICS` and `NOISE` at the top |
+| `sources.csv` | The government, newspaper and TV sources it reads. Add or remove a line to change them |
 | `docs/plan.csv` | Owner and monthly view target for each Drishti channel. Optional, and public like the rest of the repo |
+| `docs/rivals.csv` | The rivals each Drishti channel is judged against. `rival` counts towards status, `leader` is only shown |
 | `.github/workflows/alerts.yml` | The job itself, plus a backup schedule |
 | `timer/Code.gs` | The timer. Runs in Google Apps Script, not on GitHub |
 
