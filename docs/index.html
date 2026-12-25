@@ -223,6 +223,13 @@ td .sub { font-family: var(--body); font-size: .74rem }
 .actbtn .rk { flex: none }
 .actbody { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
 .actt { font-weight: 600; line-height: 1.4; overflow-wrap: anywhere }
+.act.news { display: flex; gap: 6px; padding: 13px 14px; align-items: flex-start }
+.act.news .rk { flex: none } .act.news .actbody { flex: 1; gap: 6px }
+.act.news a { color: inherit } .act.news .actt a { text-decoration: none } .act.news .actt a:hover { text-decoration: underline }
+.nscore { flex: none; font: 700 1.05rem var(--display, var(--body)); color: var(--home-ink, var(--home)); min-width: 30px; text-align: right }
+.txt { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline }
+.src summary { cursor: pointer; font-weight: 600; padding: 6px 0 }
+@media (max-width: 1000px) { nav.tabs { overflow-x: auto } nav.tabs button { flex: none } }
 .actt .pill { margin-right: 4px }
 @media (max-width: 560px) { .cards { grid-template-columns: minmax(0, 1fr) } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) } nav.tabs button svg { display: none } nav.tabs { justify-content: space-between } .kpi .val { font-size: 1.3rem } }
 @media (max-width: 1000px) { .filters:not(:has(> :not(.ttl):not([hidden]))) { display: none } }
@@ -235,6 +242,7 @@ td .sub { font-family: var(--body); font-size: .74rem }
     <div class="logo"><span class="mark"><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z"/></svg></span><div><span style="display:block;font:700 1rem/1.15 var(--display);color:var(--side-on)">Exam Tube Tracker</span><small>UPSC · State PCS on YouTube</small></div></div>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <button type="button" data-t="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Today</button>
+      <button type="button" data-t="news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg>News to Cover</button>
       <button type="button" data-t="ours"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="8" cy="18" r="1"/></svg>Our Channels</button>
       <button type="button" data-t="competitors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Competitors</button>
       <button type="button" data-t="exams"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Exams</button>
@@ -269,7 +277,7 @@ const IST_MS = 5.5 * 3600e3, DAY = 864e5;
 const LIVE_FRESH_MIN = 30;     // live streams are hidden when the data is older than this
 const THIN_RUNS = 12;          // a day with fewer tracker runs than this is marked as less reliable
 const SLOT_MIN = 5;            // uploads needed before a posting time counts
-const S = { tab: "today", sub: "daily", day: "yesterday", by: "gained", range: "7d", from: null, to: null, kind: "all", brand: "", exam: "", q: "", fm: "", pickExam: "UPSC", pickChan: "", vsort: "views", more: {}, sort: {}, cmp: null };
+const S = { tab: "today", sub: "daily", day: "yesterday", by: "gained", range: "7d", from: null, to: null, kind: "all", brand: "", exam: "", q: "", fm: "", pickExam: "UPSC", nExam: "", nShow: "open", pickChan: "", vsort: "views", more: {}, sort: {}, cmp: null };
 let DB = null, HIST = null, DETAILS = null, charts = [], HOOKS = [], lastUpdated = null, SEC = 0, ESTIMATED = false;
 const FM = { update: "Exam update", news: "Daily news", marathon: "Marathon", mcq: "MCQ and PYQ", explainer: "Explainer", strategy: "Strategy", class: "Class", promo: "Promo" };
 const KINDS = { all: "All", v: "Videos", c: "Classes", n: "News streams" };
@@ -295,13 +303,13 @@ async function load() {
   try {
     const meta = await j("meta.json");                       // tiny file: the rest is downloaded only when it changed
     if (DB && meta.updated === lastUpdated) { renderFresh(); return; }
-    const [ch, vd, daily, split, stories, plan, rivals] = await Promise.all([j("channels.json"), j("videos.json"), j("daily.json").catch(() => ({ days: {} })), j("split.json").catch(() => null), j("stories.json").catch(() => null), loadPlan(), loadRivals()]);
+    const [ch, vd, daily, split, stories, plan, rivals, news] = await Promise.all([j("channels.json"), j("videos.json"), j("daily.json").catch(() => ({ days: {} })), j("split.json").catch(() => null), j("stories.json").catch(() => null), loadPlan(), loadRivals(), j("news.json").catch(() => null)]);
     lastUpdated = meta.updated;
     const chMap = Object.fromEntries(ch.channels.map(c => [c.id, c]));
     const vids = vd.videos.filter(v => chMap[v.c]).map(v => { const c = chMap[v.c];
       return { ...v, ch: c, brand: c.brand, exams: v.ex && v.ex.length ? v.ex : c.exams, at: new Date(v.as || v.ss || v.p), pub: new Date(v.p), t3: v.k === "video" ? "v" : v.d && v.d <= 1500 && v.ls !== "live" ? "n" : "c" }; });
     DB = { channels: ch.channels, chMap, vids, byId: new Map(vids.map(v => [v.id, v])), meta, brands: [...new Set(ch.channels.map(c => c.brand))], exams: [...new Set(ch.channels.flatMap(c => c.exams))],
-      daily: daily.days || {}, split: split || { since: null, days: {} }, stories: stories || { updates: [], news: [] }, plan, rivals, tagged: vids.some(v => v.fm) };
+      daily: daily.days || {}, split: split || { since: null, days: {} }, stories: stories || { updates: [], news: [] }, plan, rivals, news, tagged: vids.some(v => v.fm) };
     DB.asOf = new Date(Math.min(Date.now(), new Date(meta.updated)));
     // a channel's usual: median views at 24 hours, videos and lives apart
     const g = {}; for (const v of vids) if (v.v24 != null) (g[v.c + v.k] ||= []).push(v.v24);
@@ -526,6 +534,7 @@ function vToday() {
     ${kpi("Rank by tracked views", `#${h.rank}`, `${h.prevRank ? `#${h.prevRank} the week before · ` : ""}#${h.allRank} by all channel views`)}
     ${kpi("Tracked part of our views", pct(h.seen), `The rest is Shorts and older videos, which this page cannot rank.`)}
   </section>
+  ${DB.news ? sec("News to cover first", `Exam relevant, not covered by Drishti · <button type="button" class="txt" data-click="tab:news">see all</button>`, newsList("today", DB.news.stories.filter(s => !s.ours.length).slice(0, 4), 4, "Nothing new passed the exam filter.")) : ""}
   <div class="grid2 even">
     ${sec("What to make", "Covered by 2 or more brands, not by Drishti", actions("make", make, 6, DB.tagged ? "Nothing missed right now. Every shared story has a Drishti title." : "Fills in after the next tracker run."))}
     ${sec("What to fix", "Last 7 full days against the 7 before", actions("fix", fix, 6, "No channel is losing ground and no recent upload is far below usual."))}
@@ -533,6 +542,33 @@ function vToday() {
   ${sec("Morning news board", "Daily news from 5 to 11 AM · last 14 full days · channels with 4 or more measured uploads", table("news", [{ k: "name", h: "Channel", f: x => `<b>${esc(x)}</b>` }, { k: "hour", h: "Usual hour", num: 1, f: hourLbl }, { k: "exam", h: "Exam" }, { k: "days", h: "Days", num: 1 }, { k: "n", h: "Uploads", num: 1 }, { k: "med", h: "Median at 24h", num: 1, f: n, bar: 1, tip: TIP.med }], newsBoard(), { sortKey: "med", limit: 8, label: "Morning news board", empty: "Fills in after the next tracker run." }))}
   ${now.length ? sec("Live now", `Rivals on air · reading from ${ago(new Date(DB.meta.updated))}`, cards(now, 4)) : ""}
   ${sec("Rival lives in the next 24 hours", "Exams Drishti covers · a clash means the same exam and the same hour as one of ours", table("lives", [{ k: "when", h: "Starts (IST)" }, { k: "brand", h: "Channel" }, { k: "exam", h: "Exam" }, { k: "t", h: "Title", f: x => `<span title="${esc(x)}">${esc(short(x, 60))}</span>` }, { k: "usual", h: "Its usual at 24h", num: 1, f: n }, { k: "clash", h: "Clash", f: x => x ? `<span class="pill warn">With ${esc(x)}</span>` : "" }], lives.map(r => ({ ...r, when: r.when })), { sortKey: "_t", dir: 1, limit: 8, label: "Rival lives", empty: ageMin() > 180 ? "The schedule needs a fresh tracker run." : "No rival lives are scheduled yet." }))}`;
+}
+
+// ---------- tab: News to cover ----------
+const KIND = { official: "Official", paper: "Newspaper", tv: "News channel" };
+const NEXAMS = ["UPSC", "UPPCS", "BPSC", "JPSC", "RAS", "MPPSC", "HCS", "MPSC", "State PCS"];
+const nIn = s => !S.nExam || s.exams.includes(S.nExam) || (s.exams.includes("State PCS") && S.nExam !== "UPSC");
+function newsCard(s, i) {
+  const vid = s.vids.map(x => DB.byId.get(x)).filter(Boolean), cover = s.ours.length ? `<span class="pill good">Drishti covered it</span>` : s.rivals.length ? `<span class="pill warn">${s.rivals.length} ${s.rivals.length > 1 ? "rivals" : "rival"} covered, we have not</span>` : `<span class="pill hot">Nobody has covered it</span>`;
+  return `<li class="act news"><span class="rk">${i + 1}</span><span class="actbody">
+    <span class="actt"><a href="${esc(/^https?:/.test(s.src[0].u) ? s.src[0].u : "#")}" target="_blank" rel="noopener">${esc(s.t)}</a></span>
+    <span>${cover} <span class="pill">${esc(s.topic)}</span> <span class="pill">${esc(s.paper)}</span> <span class="pill">UPSC ${s.upsc} · PCS ${s.pcs}</span></span>
+    <span class="sub"><b>For:</b> ${esc(s.for.join(", "))} · <b>Teach with:</b> ${esc(s.static)}</span>
+    <span class="sub"><b>Sources:</b> ${s.src.map(x => `<a href="${esc(/^https?:/.test(x.u) ? x.u : "#")}" target="_blank" rel="noopener">${esc(x.n)}</a>${x.k === "official" ? " (official)" : ""}`).join(", ")} · ${ago(new Date(s.last))}</span>
+    ${vid.length ? `<span class="sub"><b>On YouTube:</b> ${vid.slice(0, 2).map(v => `<button type="button" class="txt" data-click="vid:${esc(v.id)}">${esc(v.brand)}, ${n(v.v)} views${v.mult ? `, ${times(v.mult)} usual` : ""}</button>`).join(" · ")}</span>` : ""}</span><span class="nscore" title="Syllabus fit, official source, number of sources and freshness">${s.score}</span></li>`;
+}
+function newsList(id, list, lim, empty) { if (!list.length) return `<div class="empty">${empty}</div>`; const all = S.more["a:" + id]; return `<ol class="acts">${list.slice(0, all ? 99 : lim).map(newsCard).join("")}</ol>${list.length > lim ? `<div class="morebar"><button type="button" class="linkbtn" data-amore="${id}">${all ? "Show fewer" : `Show all ${list.length}`}</button></div>` : ""}`; }
+function vNews() {
+  const N = DB.news; if (!N) return `<div class="empty">The first news scan has not run yet. It runs with the tracker, about every 30 minutes.</div>`;
+  const old = (Date.now() - new Date(N.updated)) / 6e4, ok = N.health.filter(h => h.ok).length, base = N.stories.filter(nIn), show = s => S.nShow === "all" || (S.nShow === "open" ? !s.ours.length : S.nShow === "first" ? !s.ours.length && !s.rivals.length : s.ours.length), list = base.filter(show), nat = list.filter(s => s.exams.includes("UPSC")), st = list.filter(s => !s.exams.includes("UPSC")), cnt = f => base.filter(f).length;
+  const seg = [["open", `Not covered by us (${cnt(s => !s.ours.length)})`], ["first", `Nobody yet (${cnt(s => !s.ours.length && !s.rivals.length)})`], ["done", `Covered (${cnt(s => s.ours.length)})`], ["all", "All"]];
+  return `${old > 90 ? `<div class="notice"><b>The last news scan was ${ago(new Date(N.updated))}.</b> These picks may be out of date.</div>` : ""}
+  <section class="sec" aria-label="Filters">${chips([["", "All exams"], ...NEXAMS.filter(e => N.stories.some(s => s.exams.includes(e))).map(e => [e, e])], S.nExam, "data-nexam")}<div class="seg" role="group" aria-label="Coverage">${seg.map(([v, l]) => `<button type="button" data-set="nShow:${v}" class="${S.nShow === v ? "on" : ""}" aria-pressed="${S.nShow === v}">${l}</button>`).join("")}</div>
+  <div class="sub">Scanned ${ago(new Date(N.updated))} · ${ok} of ${N.health.length} sources read · ${N.scanned} recent headlines, ${N.kept} passed the exam filter</div></section>
+  ${sec("Cover first", "National news with a syllabus link · last 60 hours · best first", newsList("nat", nat, 12, "Nothing here for these filters."))}
+  ${sec("State news for PCS channels", "Schemes, budgets, projects and places in our states", newsList("st", st, 8, "No state news passed the filter for these exams."))}
+  <div class="sub">Score adds syllabus fit, an official source, how many sources carry it and how fresh it is. Fit is a syllabus judgement, not a count of past questions. Party politics, crime, tributes, weather alerts, stock tips and war framing are removed. A single TV headline never makes the list by itself. Read the source before scripting, because only headlines are checked. Coverage is read from YouTube titles.</div>
+  <details class="src"><summary>Sources (${ok} of ${N.health.length} working)</summary>${table("src", [{ k: "n", h: "Source", f: x => `<b>${esc(x)}</b>` }, { k: "kind", h: "Type" }, { k: "st", h: "Status", f: (x, r) => `<span class="pill ${r.ok ? "good" : "warn"}">${esc(x)}</span>` }, { k: "got", h: "Headlines", num: 1 }, { k: "l", h: "Last read", f: (x, r) => r.last ? ago(new Date(r.last)) : "never" }], N.health.map(h => ({ n: h.n, kind: KIND[h.k] || h.k, st: h.ok ? "Working" : h.err || "Empty", ok: h.ok, got: h.got, l: h.last || "", last: h.last })), { sortKey: "st", dir: 1, limit: 80, label: "News sources" })}</details>`;
 }
 
 // ---------- tab: Our Channels ----------
@@ -693,7 +729,7 @@ async function openVideo(id) {
 }
 
 // ---------- render and events ----------
-const TABS = { today: ["Today", vToday], ours: ["Our Channels", vOurs], competitors: ["Competitors", vCompetitors], exams: ["Exams", vExams] };
+const TABS = { today: ["Today", vToday], news: ["News to Cover", vNews], ours: ["Our Channels", vOurs], competitors: ["Competitors", vCompetitors], exams: ["Exams", vExams] };
 const OLD = { overview: "today", live: "competitors/daily", brands: "competitors/board", compare: "competitors/compare", trending: "competitors/daily", videos: "competitors/uploads", insights: "competitors/formats", channels: "competitors/channels" };
 function fillSelects() {
   document.getElementById("brandSel").innerHTML = `<option value="">All brands</option>` + [...DB.brands].sort((a, b) => (b === HOME) - (a === HOME) || a.localeCompare(b)).map(b => `<option ${b === S.brand ? "selected" : ""}>${esc(b)}</option>`).join("");
@@ -706,7 +742,7 @@ function renderFresh() {
 function render() {
   if (!DB) return; renderFresh(); SEC = 0; HOOKS = []; ESTIMATED = false; charts.forEach(c => c.destroy()); charts = [];
   const show = (id, on) => document.getElementById(id).hidden = !on, comp = S.tab === "competitors", sub = S.sub;
-  show("range", S.tab !== "today" && !(comp && ["daily", "stories", "formats"].includes(sub))); show("customBox", S.tab !== "today" && S.range === "custom" && !(comp && ["daily", "stories", "formats"].includes(sub)));
+  show("range", !["today", "news"].includes(S.tab) && !(comp && ["daily", "stories", "formats"].includes(sub))); show("customBox", !["today", "news"].includes(S.tab) && S.range === "custom" && !(comp && ["daily", "stories", "formats"].includes(sub)));
   show("kind", (comp && !["daily", "stories"].includes(sub)) || S.tab === "exams"); show("brandSel", comp && ["daily", "channels", "uploads", "formats"].includes(sub)); show("examSel", comp); show("q", comp && ["stories", "channels", "uploads"].includes(sub));
   document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.t === S.tab; b.classList.toggle("on", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   document.querySelectorAll("#range button, #kind button").forEach(b => { const on = b.dataset.v === S[b.parentElement.id]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -717,6 +753,7 @@ function go(tab, sub, scroll = true) { S.tab = tab; if (sub) S.sub = sub; const 
 function readHash() { let h = location.hash.slice(1); h = OLD[h] || h; const [t, s] = h.split("/"); if (TABS[t]) S.tab = t; if (s && SUBS.some(x => x[0] === s)) S.sub = s; }
 function follow(x) { const [t, v] = x.split(/:(.*)/s);
   if (t === "vid") return openVideo(v);
+  if (t === "tab") return go(v);
   if (t === "own") { S.pickChan = v; const stay = S.tab === "ours"; go("ours", null, !stay); if (stay) document.getElementById("chanTop")?.scrollIntoView({ behavior: "smooth" }); return; }
   if (t === "chan") { S.chan = v; S.brand = ""; S.q = ""; document.getElementById("q").value = ""; return go("competitors", "uploads"); }
   if (t === "brand") { S.brand = v; S.chan = ""; return go("competitors", "channels"); }
@@ -738,6 +775,7 @@ $("main").addEventListener("click", e => { let x;
   if ((x = hit(e, "data-amore"))) { S.more["a:" + x.dataset.amore] = !S.more["a:" + x.dataset.amore]; return render(); }
   if ((x = hit(e, "data-sub"))) return go("competitors", x.dataset.sub, false);
   if ((x = hit(e, "data-set"))) { const [k, v] = x.dataset.set.split(":"); S[k] = v; return render(); }
+  if ((x = hit(e, "data-nexam"))) { S.nExam = x.dataset.nexam; return render(); }
   if ((x = hit(e, "data-own"))) { S.pickChan = x.dataset.own; return render(); }
   if ((x = hit(e, "data-exam"))) { S.pickExam = x.dataset.exam; return render(); }
   if ((x = hit(e, "data-vsort"))) { S.vsort = x.dataset.vsort; return render(); }
