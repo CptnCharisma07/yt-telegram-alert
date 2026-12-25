@@ -1,17 +1,17 @@
 name: YouTube tracker
- 
+
 on:
   workflow_dispatch: {}       # the external timer (timer/Code.gs) starts it every 10 minutes; also the "Run workflow" button
   schedule:
     - cron: "7,37 * * * *"    # backup only: GitHub often delays or skips scheduled runs
- 
+
 permissions:
   contents: write             # saves data to the "data" branch
- 
+
 concurrency:
   group: youtube-tracker
   cancel-in-progress: false
- 
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -21,13 +21,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
- 
+
       # All bot memory and dashboard data live on a separate "data" branch (one commit, replaced each run),
       # so the main branch only changes when you edit it.
       - name: Get saved data
         run: |
           git clone --depth 1 --branch data "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data-store 2>/dev/null || mkdir -p data-store
- 
+
       - name: Collect stats and send alerts
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -35,7 +35,16 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DATA_DIR: data-store
         run: python collector.py
- 
+
+      # Reads the sources in sources.csv about every 30 minutes. If it fails, the tracker carries on.
+      - name: Find news to cover
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DATA_DIR: data-store
+        run: python news.py
+
       - name: Save data
         run: |
           cd data-store
@@ -44,4 +53,3 @@ jobs:
           git config user.email "tracker-bot@users.noreply.github.com"
           git add -A && git commit -q -m "Tracker data"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
- 
